@@ -50,8 +50,8 @@ test:
     # Docker has 0777 for everything. Deb packages need to be 0755
     - chmod 0755 -R tests/files/cache
     # The harness creates fixtures in Cargo's writable target directory.
-    - eatmydata cargo test --no-fail-fast -- --test-threads 1
-    - eatmydata cargo test --test root -- --test-threads 1 --ignored
+    - eatmydata cargo test --all-features --no-fail-fast -- --test-threads 1
+    - eatmydata cargo test --all-features --test root -- --test-threads 1 --ignored
 publish:
   stage: publish
   only:

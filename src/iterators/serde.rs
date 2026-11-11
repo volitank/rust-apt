@@ -23,9 +23,6 @@ const RECORDS: [&str; 13] = [
 impl<'a> Serialize for Version<'a> {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 		let depends = self.depends_map();
-		let mut state =
-			serializer.serialize_struct("Version", RECORDS.len() + depends.len() + 1)?;
-
 		let mut record_values: Vec<Option<String>> = vec![None; RECORDS.len()];
 		for vf in self.version_files() {
 			let records = vf.lookup();
@@ -41,6 +38,8 @@ impl<'a> Serialize for Version<'a> {
 			}
 		}
 
+		let count = record_values.iter().filter(|value| value.is_some()).count();
+		let mut state = serializer.serialize_struct("Version", count + depends.len() + 1)?;
 		for (key, value) in RECORDS.iter().zip(record_values) {
 			let Some(value) = value else {
 				continue;
@@ -74,7 +73,7 @@ impl Serialize for BaseDep<'_> {
 impl Serialize for PackageFile<'_> {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 		let archive = self.archive();
-		let mut state = serializer.serialize_struct("PackageFile", 11)?;
+		let mut state = serializer.serialize_struct("PackageFile", 10)?;
 		state.serialize_field("priority", &self.priority())?;
 		state.serialize_field("filename", &self.filename())?;
 		state.serialize_field("archive", &archive)?;

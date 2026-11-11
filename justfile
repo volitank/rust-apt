@@ -59,7 +59,7 @@ doc:
 # Run all tests except for root
 test +ARGS="":
 	# libapt is not thread-safe, so its tests must run serially.
-	@cargo test --no-fail-fast -- --test-threads 1 {{ARGS}}
+	@cargo test --all-features --no-fail-fast -- --test-threads 1 {{ARGS}}
 
 # Run only the root tests. Sudo password required!
 @test-root +ARGS="":
@@ -69,6 +69,7 @@ test +ARGS="":
 
 	sudo -E /home/${USER}/.cargo/bin/cargo \
 		test \
+		--all-features \
 		--test root \
 		-- --test-threads 1 --ignored {{ARGS}}
 
