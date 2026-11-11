@@ -41,7 +41,9 @@ inline String handle_string(std::string string) {
 inline i32 cmp_versions(str ver1, str ver2) {
 	if (!_system) { pkgInitSystem(*_config, _system); }
 
-	return _system->VS->DoCmpVersion(ver1.begin(), ver1.end(), ver2.begin(), ver2.end());
+	// Numeric fragments in libapt can read past the supplied end pointers.
+	std::string first(ver1), second(ver2);
+	return _system->VS->CmpVersion(first.c_str(), second.c_str());
 }
 
 /// Return an APT-styled progress bar (`[####  ]`).
