@@ -28,6 +28,12 @@ struct Parser {
 	String short_desc() const { return handle_string(ptr.ShortDesc()); }
 	String long_desc() const { return handle_string(ptr.LongDesc()); }
 	String filename() const { return ptr.FileName(); }
+	String as_str() const {
+		const char *begin, *end;
+		ptr.GetRec(begin, end);
+		if (begin == end) { return String(); }
+		return std::string(begin, end);
+	}
 
 	// TODO: Maybe look into this more if there is time. I was trying to save an allocation
 	// ptr.RecordField(field.begin())

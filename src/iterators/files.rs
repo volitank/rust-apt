@@ -8,6 +8,11 @@ use crate::{Cache, PackageRecords};
 /// Associates a version with a PackageFile
 ///
 /// This allows a full description of all Versions in all files
+///
+/// With `serde`, this serializes as a map of control-field names to strings
+/// from this record only. Sizes retain Debian's units and dependencies retain
+/// their control-file syntax. No index metadata is added; field order is
+/// unspecified.
 pub struct VersionFile<'a> {
 	pub(crate) ptr: UniquePtr<VerFileIterator>,
 	cache: &'a Cache,

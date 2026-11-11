@@ -27,6 +27,10 @@ mod records {
 
 		// This should be the same as what the Hash accessors will give.
 		assert_eq!(cand.get_record("SHA256"), cand.sha256());
+
+		let raw = cand.version_files().next().unwrap().lookup().as_str();
+		let section = rust_apt::tagfile::TagSection::new(raw.trim_end_matches('\n')).unwrap();
+		assert_eq!(section.get("Version").unwrap(), cand.version());
 	}
 
 	#[test]
@@ -180,7 +184,8 @@ mod serialization {
 				records.push_str(&format!(
 					"Package: serde-fixture\nVersion: {version}\nArchitecture: \
 					 {arch}\nInstalled-Size: 42\nSize: 99\nDepends: first (>= 1) | second, \
-					 third\nProvides: virtual-fixture\nDescription: fixture\n"
+					 third\nProvides: virtual-fixture\nDescription: fixture {source}\n \
+					 continuation for {source}\n .\n final paragraph\nX-Record-Source: {source}\n"
 				));
 				if version == "2" {
 					records.push_str(if source == "first" {
@@ -256,6 +261,57 @@ mod serialization {
 					"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into();
 			}
 			assert_eq!(actual, expected);
+		}
+	}
+
+	#[test]
+	fn exact_record_serialization() {
+		let (_fixture, cache) = fixture_cache();
+		let package = cache.get("serde-fixture").unwrap();
+		for version in package.versions() {
+			let files: Vec<_> = version.version_files().collect();
+			assert_eq!(files.len(), 2);
+			for file in &files {
+				let source = if file
+					.package_file()
+					.filename()
+					.unwrap()
+					.ends_with("first_Packages")
+				{
+					"first"
+				} else {
+					"second"
+				};
+				let raw = file.lookup().as_str();
+				let data = serde_json::to_value(file).unwrap();
+				assert!(data.as_object().unwrap().values().all(Value::is_string));
+				assert_eq!(data["Version"], version.version());
+				assert_eq!(data["Installed-Size"], "42");
+				assert_eq!(data["Size"], "99");
+				assert_eq!(data["Depends"], "first (>= 1) | second, third");
+				assert_eq!(data["Provides"], "virtual-fixture");
+				assert_eq!(data["X-Record-Source"], source);
+				assert_eq!(
+					data["Description"],
+					format!("fixture {source}\n continuation for {source}\n .\n final paragraph")
+				);
+				assert_eq!(
+					data.get("Homepage").is_some(),
+					version.version() == "2" && source == "first"
+				);
+				assert_eq!(
+					data.get("SHA256").is_some(),
+					version.version() == "2" && source == "second"
+				);
+				assert!(data.get("package_files").is_none());
+
+				// Moving the shared parser must not change an already copied
+				// record.
+				for other in &files {
+					let _ = other.lookup();
+				}
+				assert!(raw.contains(&format!("X-Record-Source: {source}\n")));
+			}
 		}
 	}
 

@@ -2,7 +2,19 @@ use serde::Serialize;
 use serde::ser::{SerializeSeq, SerializeStruct, Serializer};
 
 use crate::records::RecordField;
-use crate::{BaseDep, Dependency, PackageFile, Version};
+use crate::{BaseDep, Dependency, PackageFile, Version, VersionFile};
+
+/// Fields from one binary-package control record, with string values in Debian
+/// control-file units and syntax. No metadata is taken from other indexes.
+impl Serialize for VersionFile<'_> {
+	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+		let record = self.lookup().as_str();
+		let section = crate::tagfile::TagSection::new(record.trim_end_matches('\n'))
+			.map_err(serde::ser::Error::custom)?;
+		let fields: std::collections::HashMap<String, String> = section.into();
+		fields.serialize(serializer)
+	}
+}
 
 const RECORDS: [&str; 13] = [
 	RecordField::Package,
@@ -20,6 +32,8 @@ const RECORDS: [&str; 13] = [
 	RecordField::SHA256,
 ];
 
+/// Selected metadata across a logical version's records, plus structured
+/// dependencies and package indexes. Use [`VersionFile`] for one exact record.
 impl<'a> Serialize for Version<'a> {
 	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
 		let depends = self.depends_map();

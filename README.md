@@ -23,6 +23,38 @@ If you find a way to segfault without using the `raw` bindings directly, please 
 
 For more instructions on how to use `rust-apt` see our [docs.rs](https://docs.rs/rust-apt/latest/rust_apt) page.
 
+## Optional Serde feature
+
+Enable `serde` to serialize package metadata. `Version` preserves its existing
+aggregate view: each selected control field takes its first available value
+across the version's records. It also contains `package_files` and structured
+dependency groups. Missing optional fields are omitted; Description and Provides
+are not part of this view.
+
+`VersionFile` instead serializes the fields of one binary-package control record
+as a map of strings, including fields such as Description, Provides and custom
+fields. It does not add index metadata or parsed dependency groups. For example:
+
+```json
+{
+  "Package": "example",
+  "Version": "1.0",
+  "Installed-Size": "42",
+  "Size": "99",
+  "Depends": "first | second, third"
+}
+```
+
+Sizes retain Debian's units: `Installed-Size` is KiB and `Size` is bytes.
+Dependency expressions remain strings. Multiline values retain continuation
+lines, including their indentation and description paragraph markers (` .`).
+Missing fields are omitted, and no values come from another record. Field order
+and original control-file formatting are not preserved. Parse errors are returned
+through the serializer. Existing `Version` and `PackageFile` output is unchanged.
+
+For the original text instead of a field map, `version_file.lookup().as_str()`
+returns an owned copy of the selected record, also without the `serde` feature.
+
 # License Note
 
 This crate is licensed under the GPLv3 or later.

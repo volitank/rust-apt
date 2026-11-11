@@ -168,6 +168,13 @@ impl PackageRecords {
 
 	pub fn filename(&self) -> String { self.parser().filename() }
 
+	/// An owned copy of the complete selected control record.
+	///
+	/// Select a record with [`crate::VersionFile::lookup`] before calling this.
+	/// Later lookups do not change the returned string.
+	/// Returns an empty string if the parser provides no record.
+	pub fn as_str(&self) -> String { self.parser().as_str() }
+
 	pub fn get_field(&self, field: String) -> Option<String> { self.parser().get_field(field).ok() }
 
 	pub fn hash_find(&self, hash_type: String) -> Option<String> {
@@ -259,6 +266,7 @@ pub(crate) mod raw {
 		unsafe fn desc_lookup(self: &PkgRecords, desc_file: &DescIterator) -> UniquePtr<Parser>;
 
 		pub fn filename(self: &Parser) -> String;
+		pub fn as_str(self: &Parser) -> String;
 		pub fn long_desc(self: &Parser) -> Result<String>;
 		pub fn short_desc(self: &Parser) -> Result<String>;
 
