@@ -43,8 +43,33 @@ pub struct DepCache {
 	pub(crate) ptr: UniquePtr<PkgDepCache>,
 }
 
+/// Defers dependency-cache cleanup until dropped, without outliving its cache.
+pub struct ActionGroupGuard<'a> {
+	_group: UniquePtr<raw::ActionGroup>,
+	_cache: &'a DepCache,
+}
+
+// Keep the cache borrowed until the C++ group has been destroyed.
+impl Drop for ActionGroupGuard<'_> {
+	fn drop(&mut self) { self._group = UniquePtr::null(); }
+}
+
 impl DepCache {
 	pub fn new(ptr: UniquePtr<PkgDepCache>) -> DepCache { DepCache { ptr } }
+
+	/// Hold this guard across a marking loop, and drop it before resolving.
+	///
+	/// ```compile_fail
+	/// let cache = rust_apt::new_cache!().unwrap();
+	/// let _group = cache.depcache().action_group_guard();
+	/// drop(cache); // The guard still needs this cache when its scope ends.
+	/// ```
+	pub fn action_group_guard(&self) -> ActionGroupGuard<'_> {
+		ActionGroupGuard {
+			_group: unsafe { self.ptr.action_group() },
+			_cache: self,
+		}
+	}
 
 	/// Clear any marked changes in the DepCache.
 	pub fn clear_marked(&self) -> Result<(), AptErrors> {

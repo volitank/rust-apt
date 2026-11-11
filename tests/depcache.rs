@@ -19,14 +19,9 @@ mod depcache {
 	#[test]
 	fn action_groups() {
 		let cache = new_cache!().unwrap();
-		let mut action_group = unsafe { cache.depcache().action_group() };
-
-		// This is unsafe due to SIGABRT if you try to release after dropping
-		// the cache. Probably should get wrapped and have a lifetime related
-		// to the Cache. drop(cache);
-
-		// The C++ deconstructor will be run when the action group leaves scope.
-		action_group.pin_mut().release();
+		let group: rust_apt::ActionGroupGuard<'_> = cache.depcache().action_group_guard();
+		drop(group);
+		let _group = cache.depcache().action_group_guard();
 	}
 
 	#[test]
