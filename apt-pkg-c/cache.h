@@ -1,6 +1,7 @@
 #pragma once
 #include <apt-pkg/cachefile.h>
 #include <apt-pkg/debfile.h>
+#include <apt-pkg/debindexfile.h>
 #include <apt-pkg/error.h>
 #include <apt-pkg/fileutl.h>
 #include <apt-pkg/indexfile.h>
@@ -94,7 +95,10 @@ struct PkgCacheFile : public pkgCacheFile {
 	PkgCacheFile() : pkgCacheFile() {};
 };
 
-inline UniquePtr<PkgCacheFile> create_cache(rust::Slice<const str> volatile_files) {
+inline UniquePtr<PkgCacheFile> create_cache_with_records(
+	rust::Slice<const str> volatile_files,
+	str records
+) {
 	UniquePtr<PkgCacheFile> cache = std::make_unique<PkgCacheFile>();
 
 	for (auto file_str : volatile_files) {
@@ -104,6 +108,7 @@ inline UniquePtr<PkgCacheFile> create_cache(rust::Slice<const str> volatile_file
 			_error->Error("%s", ("Couldn't add '" + file_string + "' to the cache.").c_str());
 		}
 	}
+	if (!records.empty()) { cache->AddIndexFile(new debStringPackageIndex(std::string(records))); }
 
 	// Building the pkg caches can cause an error that might not
 	// Get propagated until you get a pkg which shouldn't have errors.
@@ -112,4 +117,8 @@ inline UniquePtr<PkgCacheFile> create_cache(rust::Slice<const str> volatile_file
 	handle_errors();
 
 	return cache;
+}
+
+inline UniquePtr<PkgCacheFile> create_cache(rust::Slice<const str> volatile_files) {
+	return create_cache_with_records(volatile_files, "");
 }

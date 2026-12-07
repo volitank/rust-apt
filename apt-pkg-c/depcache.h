@@ -2,6 +2,7 @@
 #include <apt-pkg/cachefile.h>
 #include <apt-pkg/macros.h>
 #include <apt-pkg/upgrade.h>
+#include <list>
 #include <memory>
 #include "package.h"
 #include "util.h"
@@ -130,6 +131,21 @@ struct PkgDepCache {
 
 	/// Set a version to be the candidate of it's package.
 	void set_candidate_version(const VerIterator& ver) const { ptr->SetCandidateVersion(ver); }
+
+	bool set_candidate_release(const VerIterator& ver, str release) const {
+		// libapt expects the root version at the start of the rollback list.
+		std::list<std::pair<pkgCache::VerIterator, pkgCache::VerIterator>> changed;
+		changed.emplace_back(ver, pkgCache::VerIterator(*ptr));
+		bool success = ptr->SetCandidateRelease(ver, std::string(release), changed);
+		handle_errors();
+		return success;
+	}
+
+	void write_state_file() const {
+		bool success = ptr->writeStateFile(nullptr);
+		handle_errors();
+		if (!success) { throw std::runtime_error("Unable to save automatic package state"); }
+	}
 
 	/// Return the candidate version of the package.
 	UniquePtr<VerIterator> candidate_version(const PkgIterator& pkg) const {

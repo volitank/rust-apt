@@ -203,6 +203,13 @@ impl<'a> Version<'a> {
 	/// Set this version as the candidate.
 	pub fn set_candidate(&self) { self.cache.depcache().set_candidate_version(self); }
 
+	/// Select this version and try to select its dependency candidates from
+	/// the given release. `Ok(false)` means release selection was incomplete.
+	/// The resolver still determines whether the transaction is satisfiable.
+	pub fn set_candidate_release(&self, release: &str) -> Result<bool, crate::error::AptErrors> {
+		Ok(self.cache.depcache().set_candidate_release(self, release)?)
+	}
+
 	/// The priority of the Version as shown in `apt policy`.
 	pub fn priority(&self) -> i32 { self.cache.priority(self) }
 

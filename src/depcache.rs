@@ -71,6 +71,9 @@ impl DepCache {
 		}
 	}
 
+	/// Save automatic/manual package marks to APT's extended states file.
+	pub fn write_state_file(&self) -> Result<(), AptErrors> { Ok(self.ptr.write_state_file()?) }
+
 	/// Clear any marked changes in the DepCache.
 	pub fn clear_marked(&self) -> Result<(), AptErrors> {
 		Ok(self.init(OperationProgress::quiet().pin().as_mut())?)
@@ -270,6 +273,13 @@ pub(crate) mod raw {
 
 		/// Set a version to be the candidate of it's package.
 		pub fn set_candidate_version(self: &PkgDepCache, ver: &VerIterator);
+
+		pub fn set_candidate_release(
+			self: &PkgDepCache,
+			ver: &VerIterator,
+			release: &str,
+		) -> Result<bool>;
+		pub fn write_state_file(self: &PkgDepCache) -> Result<()>;
 
 		/// Get a pointer to the version that is set to be installed.
 		///

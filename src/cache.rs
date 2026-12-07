@@ -13,7 +13,7 @@ use crate::pkgmanager::raw::OrderResult;
 use crate::progress::{AcquireProgress, InstallProgress, OperationProgress};
 use crate::raw::{
 	IntoRawIter, IterPkgIterator, PackageManager, PkgCacheFile, PkgIterator, ProblemResolver,
-	create_cache, create_pkgmanager, create_problem_resolver,
+	create_pkgmanager, create_problem_resolver,
 };
 use crate::records::{PackageRecords, SourceRecords};
 use crate::util::{apt_lock, apt_unlock, apt_unlock_inner};
@@ -203,11 +203,23 @@ impl Cache {
 	/// Note that if you run [`Cache::commit`] or [`Cache::update`],
 	/// You will be required to make a new cache to perform any further changes
 	pub fn new<T: AsRef<str>>(local_files: &[T]) -> Result<Cache, AptErrors> {
+		Self::with_package_records(local_files, "")
+	}
+
+	/// Create a cache with temporary binary package stanzas in Packages format.
+	///
+	/// libapt owns the temporary index and removes it when the cache is
+	/// dropped. The records are added before the package cache is built.
+	/// Select a version from these records as a candidate before marking it.
+	pub fn with_package_records<T: AsRef<str>>(
+		local_files: &[T],
+		records: &str,
+	) -> Result<Cache, AptErrors> {
 		let volatile_files: Vec<_> = local_files.iter().map(|d| d.as_ref()).collect();
 
 		init_config_system();
 		Ok(Cache {
-			ptr: create_cache(&volatile_files)?,
+			ptr: raw::create_cache_with_records(&volatile_files, records)?,
 			depcache: OnceCell::new(),
 			records: OnceCell::new(),
 			source_records: OnceCell::new(),
@@ -743,6 +755,10 @@ pub(crate) mod raw {
 
 		/// Create the CacheFile.
 		pub fn create_cache(volatile_files: &[&str]) -> Result<UniquePtr<PkgCacheFile>>;
+		pub fn create_cache_with_records(
+			volatile_files: &[&str],
+			records: &str,
+		) -> Result<UniquePtr<PkgCacheFile>>;
 
 		/// Update the package lists, handle errors and return a Result.
 		pub fn update(self: &PkgCacheFile, progress: Pin<&mut AcqTextStatus>) -> Result<()>;
