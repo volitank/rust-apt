@@ -12,3 +12,8 @@ using UniquePtr = std::unique_ptr<T>;
 struct ItemDesc;
 struct PkgAcquire;
 struct AcqWorker;
+
+// Forward declarations for records.rs
+struct BuildDependency;
+struct SourceRecord;
+struct PkgCacheFile;

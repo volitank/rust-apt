@@ -3,6 +3,38 @@
 use std::cell::{Ref, RefCell};
 
 use cxx::UniquePtr;
+#[doc(inline)]
+pub use raw::{BuildDepType, BuildDependency, SourceRecord};
+
+use crate::Cache;
+use crate::error::{AptErrors, pending_error};
+
+impl SourceRecord {
+	/// Read a local `.dsc` file or source directory containing
+	/// `debian/control`. Restrictions use `APT::Architecture` and
+	/// `APT::Build-Profiles`. A source tree may have no version in its control
+	/// file.
+	pub fn from_file(path: &str, arch_only: bool) -> Result<Self, AptErrors> {
+		crate::config::init_config_system();
+		Ok(raw::source_record_from_file(path, arch_only)?)
+	}
+}
+
+impl raw::SourceParser {
+	/// Parse build dependencies using `APT::Architecture` and
+	/// `APT::Build-Profiles`, retaining multiarch qualifiers such as `:native`.
+	/// `arch_only` excludes Build-Depends-Indep and Build-Conflicts-Indep.
+	pub fn build_dependencies(&self, arch_only: bool) -> Result<Vec<BuildDependency>, AptErrors> {
+		Ok(self.raw_build_dependencies(arch_only)?)
+	}
+
+	/// Match this source index against APT's release selector syntax.
+	/// Pass the cache used to create these source records. As with APT's source
+	/// selection, records without associated release metadata are accepted.
+	pub fn matches_release(&self, cache: &Cache, release: &str) -> bool {
+		raw::source_matches_release(&cache.ptr, self, release)
+	}
+}
 
 // TODO: Probably just make this a real enum
 // we an add a variant RecordField::String("Package".to_string())
@@ -200,37 +232,79 @@ impl SourceRecords {
 	/// Return all of the parsers to their starting position
 	pub fn restart(&self) { self.ptr.restart() }
 
-	/// Lookup the string name of the package.
+	/// Find the next source record matching the package name.
+	///
+	/// `Ok(None)` restarts the search. APT lookup failures return an error.
+	/// Drop the returned parser borrow before performing another lookup.
 	///
 	/// # Example:
 	/// ```no_run
+	/// # fn main() -> Result<(), rust_apt::error::AptErrors> {
 	/// use rust_apt::new_cache;
 	///
 	/// let cache = new_cache!().unwrap();
-	/// let Ok(src_records) = cache.source_records() else {
-	///     // Requires at least one `deb-src` entry in APT sources.
-	///     return;
-	/// };
+	/// // Requires a configured source index.
+	/// let src_records = cache.source_records()?;
 	///
-	/// while let Some(record) = src_records.lookup("libapt-pkg-dev".to_string(), false) {
+	/// while let Some(record) = src_records.lookup("libapt-pkg-dev".to_string(), false)? {
 	///     println!("{}", record.package());
 	/// }
+	/// # Ok(())
+	/// # }
 	/// ```
-	pub fn lookup(&self, name: String, src_only: bool) -> Option<SourceParser<'_>> {
-		unsafe {
-			self.parser.replace(self.ptr.find(name, src_only));
+	pub fn lookup(
+		&self,
+		name: String,
+		src_only: bool,
+	) -> Result<Option<SourceParser<'_>>, AptErrors> {
+		self.parser
+			.replace(unsafe { self.ptr.find(name, src_only) });
+		if pending_error() {
+			return Err(AptErrors::new());
 		}
-
 		if self.parser.borrow().end() {
 			self.restart();
-			return None;
+			return Ok(None);
 		}
-		Some(self.parser.borrow())
+		Ok(Some(self.parser.borrow()))
 	}
 }
 
 #[cxx::bridge]
 pub(crate) mod raw {
+	/// The source record field containing a build dependency or conflict.
+	#[repr(u8)]
+	#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+	enum BuildDepType {
+		BuildDepend = 0,
+		BuildDependIndep = 1,
+		BuildConflict = 2,
+		BuildConflictIndep = 3,
+		BuildDependArch = 4,
+		BuildConflictArch = 5,
+	}
+
+	/// An owned dependency parsed by libapt, with architecture/profile
+	/// restrictions applied.
+	#[derive(Debug, Clone, PartialEq, Eq)]
+	struct BuildDependency {
+		package: String,
+		version: String,
+		comparison: String,
+		kind: BuildDepType,
+		/// The next entry is an alternative in the same dependency group.
+		or_next: bool,
+	}
+
+	/// Owned build-dependency metadata, independent of parser and cache
+	/// lifetimes.
+	#[derive(Debug, Clone, PartialEq, Eq)]
+	struct SourceRecord {
+		package: String,
+		version: String,
+		dependencies: Vec<BuildDependency>,
+	}
+
 	impl UniquePtr<IndexFile> {}
 	impl UniquePtr<SourceRecords> {}
 	unsafe extern "C++" {
@@ -240,6 +314,7 @@ pub(crate) mod raw {
 		type SourceRecords;
 		type SourceParser;
 		type IndexFile;
+		type PkgCacheFile = crate::cache::raw::PkgCacheFile;
 		type VerFileIterator = crate::iterators::VerFileIterator;
 		type DescIterator = crate::iterators::DescIterator;
 
@@ -290,6 +365,17 @@ pub(crate) mod raw {
 			name: String,
 			src_only: bool,
 		) -> UniquePtr<SourceParser>;
+		#[cxx_name = "build_dependencies"]
+		fn raw_build_dependencies(
+			self: &SourceParser,
+			arch_only: bool,
+		) -> Result<Vec<BuildDependency>>;
+		fn source_record_from_file(path: &str, arch_only: bool) -> Result<SourceRecord>;
+		fn source_matches_release(
+			cache: &PkgCacheFile,
+			parser: &SourceParser,
+			release: &str,
+		) -> bool;
 
 		fn as_str(self: &SourceParser) -> String;
 		fn package(self: &SourceParser) -> String;

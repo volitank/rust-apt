@@ -17,6 +17,7 @@ fn main() {
 	];
 
 	cxx_build::bridges(&source_files)
+		.file("apt-pkg-c/records.cc")
 		.flag_if_supported("-std=c++17")
 		.compile("rust-apt");
 
@@ -31,6 +32,7 @@ fn main() {
 		"apt-pkg-c/configuration.h",
 		"apt-pkg-c/util.h",
 		"apt-pkg-c/records.h",
+		"apt-pkg-c/records.cc",
 		"apt-pkg-c/depcache.h",
 		"apt-pkg-c/package.h",
 		"apt-pkg-c/pkgmanager.h",

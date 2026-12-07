@@ -23,6 +23,27 @@ If you find a way to segfault without using the `raw` bindings directly, please 
 
 For more instructions on how to use `rust-apt` see our [docs.rs](https://docs.rs/rust-apt/latest/rust_apt) page.
 
+## Source build dependencies
+
+`SourceRecords::lookup` returns `Err(AptErrors)` on lookup failure and `Ok(None)`
+at the end of the search, which resets the cursor. Drop its parser borrow
+before looking up the next record. The parser's `build_dependencies(arch_only)`
+returns owned dependencies with comparisons, alternatives and their source field
+types. libapt filters restrictions using `APT::Architecture` and
+`APT::Build-Profiles`; callers select the architecture to parse for when
+cross-building. `:native` and other multiarch qualifiers are retained.
+`arch_only` excludes the Build-Depends-Indep and Build-Conflicts-Indep fields.
+
+`SourceRecord::from_file` reads a local `.dsc` or a source tree containing
+`debian/control`. The returned name, version and dependencies outlive the parser;
+the version can be empty for a source tree. Missing files and malformed
+dependencies return errors.
+
+A parser's `matches_release(cache, selector)` uses APT's release matching with the
+same cache used to create the source records. Records without associated release
+metadata are accepted, matching APT's source selection behavior. These APIs
+provide metadata; callers own source/version selection and transaction resolution.
+
 ## Optional Serde feature
 
 Enable `serde` to serialize package metadata. `Version` preserves its existing

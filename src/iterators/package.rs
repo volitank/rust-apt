@@ -421,7 +421,8 @@ impl<'a> Package<'a> {
 		let mut section = cand.section().ok()?.to_string();
 
 		if let Ok(src_records) = self.cache.source_records() {
-			while let Some(record) = src_records.lookup(src_pkg.to_string(), false) {
+			// Fall back to binary metadata if the source lookup fails.
+			while let Ok(Some(record)) = src_records.lookup(src_pkg.to_string(), false) {
 				let record_version = record.version();
 
 				match util::cmp_versions(&record_version, &src_ver) {

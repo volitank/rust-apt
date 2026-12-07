@@ -1,6 +1,31 @@
 mod records {
+	use std::fs;
+
+	use rust_apt::config::Config;
 	use rust_apt::new_cache;
-	use rust_apt::records::RecordField;
+	use rust_apt::records::{BuildDepType, RecordField, SourceRecord};
+
+	struct TestConfig(std::path::PathBuf);
+
+	impl Drop for TestConfig {
+		fn drop(&mut self) {
+			Config::new().reset();
+			fs::remove_dir_all(&self.0).ok();
+		}
+	}
+
+	fn test_directory() -> TestConfig {
+		let directory = std::env::temp_dir().join(format!(
+			"rust-apt-source-records-{}-{}",
+			std::process::id(),
+			std::time::SystemTime::now()
+				.duration_since(std::time::UNIX_EPOCH)
+				.unwrap()
+				.as_nanos()
+		));
+		fs::create_dir(&directory).unwrap();
+		TestConfig(directory)
+	}
 
 	#[test]
 	fn fields() {
@@ -41,7 +66,7 @@ mod records {
 			return;
 		};
 
-		let Some(record) = src_records.lookup("apt".to_string(), false) else {
+		let Some(record) = src_records.lookup("apt".to_string(), false).unwrap() else {
 			// No sources index available for the current system.
 			return;
 		};
@@ -49,6 +74,194 @@ mod records {
 		assert!(!record.package().is_empty());
 		assert!(!record.version().is_empty());
 		assert!(!record.section().is_empty());
+	}
+
+	#[test]
+	fn build_dependencies_from_local_sources() {
+		let directory = test_directory();
+		let config = Config::new();
+		let arch = config.find("APT::Architecture", "");
+		let foreign_arch = if arch == "arm64" { "amd64" } else { "arm64" };
+		config.set_vector("APT::Build-Profiles", &vec!["stage1"]);
+		let dsc = directory.0.join("sample.dsc");
+		fs::write(
+			&dsc,
+			format!(
+				"Format: 3.0 (native)\nSource: sample\nVersion: 1\nBuild-Depends: missing (>= 2) \
+				 | available, qualified:native, host [{arch}], foreign [{foreign_arch}], hidden \
+				 <!stage1>\nBuild-Depends-Indep: indep\nBuild-Depends-Arch: \
+				 arch\nBuild-Conflicts: conflict (<< 3)\nBuild-Conflicts-Indep: \
+				 conflict-indep\nBuild-Conflicts-Arch: conflict-arch\n\n"
+			),
+		)
+		.unwrap();
+		let record = SourceRecord::from_file(dsc.to_str().unwrap(), false).unwrap();
+		assert_eq!(record.package, "sample");
+		assert_eq!(record.version, "1");
+		let deps = &record.dependencies;
+		assert_eq!(deps[0].package, "missing");
+		assert_eq!(deps[0].comparison, ">=");
+		assert_eq!(deps[0].version, "2");
+		assert!(deps[0].or_next);
+		assert_eq!(deps[1].package, "available");
+		assert!(!deps[1].or_next);
+		assert!(deps.iter().any(|dep| dep.package == "qualified:native"));
+		assert!(deps.iter().any(|dep| dep.package == "host"));
+		assert!(
+			!deps
+				.iter()
+				.any(|dep| matches!(dep.package.as_str(), "foreign" | "hidden"))
+		);
+		let kinds: Vec<_> = deps.iter().map(|dep| dep.kind).collect();
+		for kind in [
+			BuildDepType::BuildDepend,
+			BuildDepType::BuildDependIndep,
+			BuildDepType::BuildDependArch,
+			BuildDepType::BuildConflict,
+			BuildDepType::BuildConflictIndep,
+			BuildDepType::BuildConflictArch,
+		] {
+			assert!(kinds.contains(&kind));
+		}
+		let arch_only = SourceRecord::from_file(dsc.to_str().unwrap(), true).unwrap();
+		assert!(!arch_only.dependencies.iter().any(|dep| matches!(
+			dep.kind,
+			BuildDepType::BuildDependIndep | BuildDepType::BuildConflictIndep
+		)));
+		config.set("APT::Architecture", foreign_arch);
+		let cross = SourceRecord::from_file(dsc.to_str().unwrap(), false).unwrap();
+		assert!(
+			cross
+				.dependencies
+				.iter()
+				.any(|dep| dep.package == "foreign")
+		);
+		assert!(!cross.dependencies.iter().any(|dep| dep.package == "host"));
+		config.set("APT::Architecture", &arch);
+
+		fs::create_dir(directory.0.join("debian")).unwrap();
+		let control = directory.0.join("debian/control");
+		fs::write(
+			&control,
+			"Source: local-tree\nBuild-Depends: available\n\nPackage: local-tree\nArchitecture: \
+			 any\nDescription: fixture\n",
+		)
+		.unwrap();
+		let local = SourceRecord::from_file(directory.0.to_str().unwrap(), false).unwrap();
+		assert_eq!(local.package, "local-tree");
+		assert_eq!(local.version, "");
+		assert_eq!(local.dependencies[0].package, "available");
+		fs::write(
+			&dsc,
+			"Source: broken\nVersion: 1\nBuild-Depends: invalid (>=\n\n",
+		)
+		.unwrap();
+		assert!(SourceRecord::from_file(dsc.to_str().unwrap(), false).is_err());
+		assert!(
+			SourceRecord::from_file(directory.0.join("missing.dsc").to_str().unwrap(), false)
+				.is_err()
+		);
+		assert!(SourceRecord::from_file(directory.0.to_str().unwrap(), false).is_ok());
+		drop(directory);
+		assert_eq!(record.dependencies[0].package, "missing");
+	}
+
+	#[test]
+	fn checked_source_lookup_and_release_matching() {
+		let directory = test_directory();
+		let arch = Config::new().find("APT::Architecture", "");
+		let repo = directory.0.join("repo");
+		let lists = directory.0.join("lists");
+		fs::create_dir_all(lists.join("partial")).unwrap();
+		let mut sources = String::new();
+		for (suite, version) in [("stable", "1"), ("edge", "2")] {
+			let release = repo.join(suite);
+			fs::create_dir_all(&release).unwrap();
+			fs::write(
+				release.join("Release"),
+				format!(
+					"Origin: RustAptFixture\nLabel: RustAptFixture\nSuite: {suite}\nCodename: \
+					 {suite}-code\nVersion: {version}\n"
+				),
+			)
+			.unwrap();
+			fs::write(
+				release.join("Sources"),
+				format!(
+					"Package: sample\nBinary: sample-bin\nVersion: {version}\nMaintainer: Test \
+					 <test@example.invalid>\nSection: devel\nBuild-Depends: dep-{suite}\n\n"
+				),
+			)
+			.unwrap();
+			fs::write(
+				release.join("Packages"),
+				format!(
+					"Package: sample-bin\nSource: sample\nVersion: {version}\nArchitecture: \
+					 {arch}\nDescription: fixture\n\n"
+				),
+			)
+			.unwrap();
+			sources.push_str(&format!(
+				"deb [trusted=yes] file:{} ./\ndeb-src [trusted=yes] file:{} ./\n",
+				release.display(),
+				release.display()
+			));
+		}
+		let sources_list = directory.0.join("sources.list");
+		fs::write(&sources_list, sources).unwrap();
+		let config = Config::new_clear();
+		config.set("Dir::Etc::sourcelist", sources_list.to_str().unwrap());
+		config.set("Dir::Etc::sourceparts", "-");
+		config.set("Dir::State::lists", lists.to_str().unwrap());
+		config.set("Dir::Cache::pkgcache", "");
+		config.set("Dir::Cache::srcpkgcache", "");
+		config.set("Acquire::Languages", "none");
+		config.set("Acquire::GzipIndexes", "false");
+		new_cache!()
+			.unwrap()
+			.update(&mut rust_apt::progress::AcquireProgress::quiet())
+			.unwrap();
+		let cache = new_cache!().unwrap();
+		let records = cache.source_records().unwrap();
+		assert!(
+			records
+				.lookup("sample-bin".into(), false)
+				.unwrap()
+				.is_some()
+		);
+		records.restart();
+		assert!(records.lookup("sample-bin".into(), true).unwrap().is_none());
+		let mut owned = Vec::new();
+		while let Some(record) = records.lookup("sample".into(), true).unwrap() {
+			let suite = if record.version() == "1" { "stable" } else { "edge" };
+			assert!(record.matches_release(&cache, suite));
+			assert!(record.matches_release(&cache, &format!("n={suite}-code")));
+			assert!(record.matches_release(&cache, "o=RustAptFixture"));
+			assert!(!record.matches_release(&cache, "does-not-exist"));
+			let other_suite = if suite == "stable" { "edge" } else { "stable" };
+			assert!(!record.matches_release(&cache, other_suite));
+			owned.push(record.build_dependencies(false).unwrap());
+		}
+		assert_eq!(owned.len(), 2);
+		assert!(records.lookup("sample".into(), true).unwrap().is_some());
+		drop(cache);
+		assert_eq!(owned[0][0].package, "dep-stable");
+		assert_eq!(owned[1][0].package, "dep-edge");
+
+		for path in fs::read_dir(lists).unwrap() {
+			let path = path.unwrap().path();
+			if path
+				.file_name()
+				.unwrap()
+				.to_string_lossy()
+				.ends_with("_Sources")
+			{
+				fs::write(path, "not a control field\n\n").unwrap();
+			}
+		}
+		let cache = new_cache!().unwrap();
+		let records = cache.source_records().unwrap();
+		assert!(records.lookup("sample".into(), true).is_err());
 	}
 }
 

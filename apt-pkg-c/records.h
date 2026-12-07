@@ -80,6 +80,7 @@ struct SourceParser {
 	String maintainer() const { return ptr->Maintainer(); }
 	String section() const { return ptr->Section(); }
 	bool end() const { return ptr == 0; }
+	rust::Vec<BuildDependency> build_dependencies(bool arch_only) const;
 
 	SourceParser(pkgSrcRecords::Parser* parser) : ptr(parser) {};
 };
@@ -94,3 +95,6 @@ struct SourceRecords {
 
 	SourceRecords(pkgSourceList* list) : records(*list) {};
 };
+
+SourceRecord source_record_from_file(str path, bool arch_only);
+bool source_matches_release(const PkgCacheFile& cache, const SourceParser& parser, str release);
