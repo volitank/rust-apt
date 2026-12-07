@@ -29,33 +29,30 @@ mod records {
 
 	#[test]
 	fn fields() {
-		let cache = new_cache!().unwrap();
-
-		let cand = cache.get("apt").unwrap().candidate().unwrap();
+		let cache = new_cache!(&["tests/files/records/Packages"]).unwrap();
+		let version = cache
+			.get("rust-apt-record-fixture")
+			.unwrap()
+			.get_version("1.0")
+			.unwrap();
 
 		assert_eq!(
-			cand.get_record(RecordField::Maintainer).unwrap(),
-			"APT Development Team <deity@lists.debian.org>"
+			version.get_record(RecordField::Maintainer).unwrap(),
+			"Test Maintainer <test@example.invalid>"
 		);
-		// Apt should not have a homepage
-		assert!(cand.get_record(RecordField::Homepage).is_none());
-
-		// This should also equal the same as the cand version
+		assert!(version.get_record(RecordField::Homepage).is_none());
 		assert_eq!(
-			cand.get_record(RecordField::Version).unwrap(),
-			cand.version()
+			version.get_record(RecordField::Version).unwrap(),
+			version.version()
+		);
+		assert_eq!(
+			version.get_record("SHA256").unwrap(),
+			version.sha256().unwrap()
 		);
 
-		// We can just print these for good luck.
-		println!("Depends {:?}", cand.get_record(RecordField::Depends));
-		println!("PreDepends {:?}", cand.get_record(RecordField::PreDepends));
-
-		// This should be the same as what the Hash accessors will give.
-		assert_eq!(cand.get_record("SHA256"), cand.sha256());
-
-		let raw = cand.version_files().next().unwrap().lookup().as_str();
+		let raw = version.version_files().next().unwrap().lookup().as_str();
 		let section = rust_apt::tagfile::TagSection::new(raw.trim_end_matches('\n')).unwrap();
-		assert_eq!(section.get("Version").unwrap(), cand.version());
+		assert_eq!(section.get("Version").unwrap(), version.version());
 	}
 
 	#[test]

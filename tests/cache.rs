@@ -411,15 +411,24 @@ mod cache {
 
 	#[test]
 	fn hashes() {
-		let _config = use_package_fixture_repository();
-		let cache = new_cache!().unwrap();
-		let pkg = cache.get("apt").unwrap();
-		let version = pkg.candidate().unwrap();
-		assert!(version.sha256().is_some());
-		assert!(version.hash("sha256").is_some());
+		let cache = new_cache!(&["tests/files/records/Packages"]).unwrap();
+		let version = cache
+			.get("rust-apt-record-fixture")
+			.unwrap()
+			.get_version("1.0")
+			.unwrap();
+		let sha256 = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb";
+		assert_eq!(version.sha256().unwrap(), sha256);
+		assert_eq!(version.hash("sha256").unwrap(), sha256);
 		assert!(version.sha512().is_none());
-		assert!(version.hash("md5sum").is_some());
-		assert!(version.hash("sha1").is_some())
+		assert_eq!(
+			version.hash("md5sum").unwrap(),
+			"0cc175b9c0f1b6a831c399e269772661"
+		);
+		assert_eq!(
+			version.hash("sha1").unwrap(),
+			"86f7e437faa5a7fce15d1ddcb9eaeaea377667b8"
+		);
 	}
 
 	#[test]

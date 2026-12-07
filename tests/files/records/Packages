@@ -1,0 +1,10 @@
+Package: rust-apt-record-fixture
+Version: 1.0
+Architecture: all
+Maintainer: Test Maintainer <test@example.invalid>
+Description: Fixture for package record and hash lookups
+Filename: rust-apt-record-fixture_1.0_all.deb
+Size: 1
+MD5sum: 0cc175b9c0f1b6a831c399e269772661
+SHA1: 86f7e437faa5a7fce15d1ddcb9eaeaea377667b8
+SHA256: ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
