@@ -317,7 +317,8 @@ impl Cache {
 		for pkg in self.raw_pkgs() {
 			match sort.virtual_pkgs {
 				// Virtual packages are enabled, include them.
-				// This works differently than the rest. I should probably change defaults.
+				// This works differently than the rest. I should probably
+				// change defaults.
 				Sort::Enable => {},
 				// If disabled and pkg has no versions, exclude
 				Sort::Disable => {
@@ -347,8 +348,9 @@ impl Cache {
 						continue;
 					}
 				},
-				// If reverse and the package is installed and upgradable, exclude
-				// This section is for if you only want packages that are not upgradable
+				// If reverse and the package is installed and upgradable,
+				// exclude This section is for if you only want packages that
+				// are not upgradable
 				Sort::Reverse => {
 					if unsafe { !pkg.current_version().end() }
 						&& self.depcache().is_upgradable(&pkg)
